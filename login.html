@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MaintainIQ - Login & Sign Up</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="login.css">
+</head>
+<body class="auth-page">
+
+    <div class="auth-container">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                <span class="logo-text">MaintainIQ</span>
+            </div>
+            <p class="auth-subtitle">AI-Powered Maintenance & Asset History</p>
+        </div>
+
+        <div class="auth-tabs">
+            <button id="tab-login" class="auth-tab active" onclick="switchAuthTab('login')">Sign In</button>
+            <button id="tab-signup" class="auth-tab" onclick="switchAuthTab('signup')">Register</button>
+        </div>
+
+        <div id="form-login" class="auth-form-wrapper">
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="login-email">Email Address</label>
+                    <input type="email" id="login-email" class="form-control" placeholder="name@company.com" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password" class="form-control" placeholder="••••••••" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Sign In</button>
+                
+                <div class="auth-footer-links">
+                    <a href="#" id="forgot-password" class="text-link">Forgot password?</a>
+                </div>
+            </form>
+        </div>
+
+        <div id="form-signup" class="auth-form-wrapper hidden">
+            <form id="signup-form">
+                <div class="form-group">
+                    <label for="signup-name">Full Name</label>
+                    <input type="text" id="signup-name" class="form-control" placeholder="John Doe" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="signup-email">Email Address</label>
+                    <input type="email" id="signup-email" class="form-control" placeholder="name@company.com" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="signup-role">System Workspace Role</label>
+                    <select id="signup-role" class="form-control" style="background: white;" required>
+                        <option value="admin">Administrator (Operations Manager)</option>
+                        <option value="technician">Field Technician</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="signup-password">Password</label>
+                    <input type="password" id="signup-password" class="form-control" placeholder="Minimum 6 characters" minlength="6" required>
+                </div>
+
+                <button type="submit" class="btn btn-secondary" style="width: 100%; margin-top: 1rem;">Create Account</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
+
+    <script src="firebase-config.js"></script>
+    
+    <script>
+        // Simple View Switching Logic
+        function switchAuthTab(type) {
+            const loginTab = document.getElementById('tab-login');
+            const signupTab = document.getElementById('tab-signup');
+            const loginForm = document.getElementById('form-login');
+            const signupForm = document.getElementById('form-signup');
+
+            if (type === 'login') {
+                loginTab.classList.add('active');
+                signupTab.classList.remove('active');
+                loginForm.classList.remove('hidden');
+                signupForm.classList.add('hidden');
+            } else {
+                signupTab.classList.add('active');
+                loginTab.classList.remove('active');
+                signupForm.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. Initialize DBAdapter matrix
+            if (typeof DBAdapter !== 'undefined') {
+                DBAdapter.init();
+            }
+
+            // 2. SIGNUP WORKFLOW SUBMIT HANDLER
+            document.getElementById('signup-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const name = document.getElementById('signup-name').value.trim();
+                const email = document.getElementById('signup-email').value.trim();
+                const password = document.getElementById('signup-password').value;
+                const role = document.getElementById('signup-role').value;
+
+                try {
+                    console.log("Attempting register loop for:", email);
+                    
+                    if (DBAdapter.isFirebase) {
+                        // Check unique email in Firestore
+                        const userQuery = await DBAdapter.db.collection('users').where('email', '==', email).get();
+                        if (!userQuery.empty) {
+                            throw new Error("This email address is already registered.");
+                        }
+
+                        // Firebase Mode Signup
+                        const userCredential = await DBAdapter.auth.createUserWithEmailAndPassword(email, password);
+                        const user = userCredential.user;
+                        
+                        // Save profile and metadata configuration parameters inside Firestore
+                        await DBAdapter.db.collection('users').doc(user.uid).set({
+                            name: name,
+                            email: email,
+                            role: role,
+                            createdAt: new Date().toISOString()
+                        });
+                    } else {
+                        // Mock Mode local storage fallback
+                        const mockUsers = JSON.parse(localStorage.getItem('maintainiq_mock_users') || '[]');
+                        if (mockUsers.some(u => u.email.toLowerCase() === email.toLowerCase())) {
+                            throw new Error("This email address is already registered locally.");
+                        }
+                        mockUsers.push({ uid: "mock_" + Date.now(), name, email, role, password });
+                        localStorage.setItem('maintainiq_mock_users', JSON.stringify(mockUsers));
+                    }
+
+                    showSuccessPopup("Registration Successful!", "Please sign in using your credentials.", () => {
+                        switchAuthTab('login');
+                    });
+                } catch (error) {
+                    console.error("Signup tracking failure:", error);
+                    showErrorPopup("Registration Error", error.message);
+                }
+            });
+
+            // 3. LOGIN WORKFLOW SUBMIT HANDLER
+            document.getElementById('login-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = document.getElementById('login-email').value.trim();
+                const password = document.getElementById('login-password').value;
+
+                try {
+                    console.log("Attempting sign-in loop for:", email);
+                    let targetUserRole = 'admin'; // Baseline fallback default status
+
+                    if (DBAdapter.isFirebase) {
+                        // Live Firebase Authentication execution
+                        const userCredential = await DBAdapter.auth.signInWithEmailAndPassword(email, password);
+                        const user = userCredential.user;
+                        
+                        // Extract assigned role mappings from firestore matching current user ID signature
+                        const userDoc = await DBAdapter.db.collection('users').doc(user.uid).get();
+                        if (userDoc.exists) {
+                            targetUserRole = userDoc.data().role || 'admin';
+                        }
+                    } else {
+                        // Mock storage parsing fallback loops
+                        const mockUsers = JSON.parse(localStorage.getItem('maintainiq_mock_users') || '[]');
+                        const matchedMockUser = mockUsers.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === password);
+                        
+                        if (!matchedMockUser) {
+                            throw new Error("Invalid username credentials or incorrect matching local password.");
+                        }
+                        targetUserRole = matchedMockUser.role;
+                        
+                        // Save active runtime context state keys for localStorage simulation loops
+                        localStorage.setItem('maintainiq_mock_current_user', JSON.stringify(matchedMockUser));
+                    }
+
+                    // Save active target application context configurations matrix globally before routing
+                    localStorage.setItem('maintainiq_active_role_override', targetUserRole);
+                    
+                    showSuccessPopup("Login Successful!", `Redirecting to System Console as: ${targetUserRole.toUpperCase()}`, () => {
+                        window.location.href = 'index.html';
+                    });
+                } catch (error) {
+                    console.error("Login authorization error:", error);
+                    showErrorPopup("Authorization Error", error.message);
+                }
+            });
+
+            // Forgot Password workflow trigger alert
+            document.getElementById('forgot-password').addEventListener('click', (e) => {
+                e.preventDefault();
+                showErrorPopup("Recovery Utility", "Password recovery utility requires administrative network keys configuration overrides.");
+            });
+        });
+
+        // Custom Popup Helpers for premium visual success alert
+        function showSuccessPopup(title, message, callback) {
+            const popup = document.getElementById('success-popup');
+            const iconWrapper = popup.querySelector('.success-icon-wrapper');
+            const btn = document.getElementById('success-popup-btn');
+            
+            // Set success style details
+            iconWrapper.style.backgroundColor = 'rgba(52, 199, 89, 0.1)';
+            iconWrapper.style.color = 'var(--success-color)';
+            iconWrapper.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            `;
+            
+            document.getElementById('success-popup-title').innerText = title;
+            document.getElementById('success-popup-text').innerText = message;
+            popup.classList.add('active');
+            
+            const newBtn = btn.cloneNode(true);
+            btn.parentNode.replaceChild(newBtn, btn);
+            newBtn.innerText = "Continue";
+            
+            newBtn.addEventListener('click', () => {
+                popup.classList.remove('active');
+                if (callback) callback();
+            });
+        }
+        
+        function showErrorPopup(title, message) {
+            const popup = document.getElementById('success-popup');
+            const iconWrapper = popup.querySelector('.success-icon-wrapper');
+            const btn = document.getElementById('success-popup-btn');
+            
+            // Set error style details
+            iconWrapper.style.backgroundColor = 'rgba(255, 59, 48, 0.1)';
+            iconWrapper.style.color = 'var(--error-color)';
+            iconWrapper.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                </svg>
+            `;
+            
+            document.getElementById('success-popup-title').innerText = title;
+            document.getElementById('success-popup-text').innerText = message;
+            popup.classList.add('active');
+            
+            const newBtn = btn.cloneNode(true);
+            btn.parentNode.replaceChild(newBtn, btn);
+            newBtn.innerText = "Close";
+            
+            newBtn.addEventListener('click', () => {
+                popup.classList.remove('active');
+            });
+        }
+    </script>
+
+    <!-- Custom success/error modal markup -->
+    <div class="custom-modal-overlay" id="success-popup">
+        <div class="custom-modal-content">
+            <div class="success-icon-wrapper">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            </div>
+            <h4 class="custom-modal-title" id="success-popup-title">Success</h4>
+            <p class="custom-modal-text" id="success-popup-text">Operation completed successfully.</p>
+            <button class="custom-modal-btn" id="success-popup-btn">Continue</button>
+        </div>
+    </div>
+</body>
+</html>
